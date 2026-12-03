@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학생 제비뽑기 회전 원판</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js 로드 (효과음 생성용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Noto Sans KR & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f0f4f8 0%, #d9e2ec 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        /* 캔버스 반응형 컨테이너 */
+        .wheel-container {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 50%;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
+        }
+        /* 상단 화살표 핀 애니메이션 */
+        .pointer-pin {
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+            transform-origin: top center;
+            transition: transform 0.08s ease-out;
+        }
+        .pointer-tick {
+            transform: rotate(-18deg);
+        }
+        /* 폭죽 파티클 캔버스 */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 50;
+            border-radius: 0;
+            box-shadow: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- 폭죽 효과용 오버레이 캔버스 -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- 메인 컨테이너 -->
+    <div class="max-w-6xl mx-auto px-4 py-6 sm:py-10">
+        <!-- 헤더 -->
+        <header class="text-center mb-8">
+            <div class="inline-flex items-center justify-center px-3 py-1 mb-2 text-xs font-semibold tracking-wider text-indigo-700 uppercase bg-indigo-100 rounded-full">
+                Classroom Random Picker
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+                🎯 학생 제비뽑기 회전 원판
+            </h1>
+            <p class="mt-2 text-sm sm:text-base text-slate-600">
+                학생 명단을 입력하고 원판을 돌려 발표자나 당첨자를 공정하게 뽑아보세요!
+            </p>
+        </header>
+
+        <!-- 메인 그리드 레이아웃 (좌측: 입력 및 설정 / 우측: 회전 원판) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            <!-- 좌측 패널: 명단 입력 및 관리 (5 cols) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-xl border border-slate-100 p-6 flex flex-col gap-5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <span>📋 학생 명단 입력</span>
+                        <span id="student-count-badge" class="bg-indigo-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">0명</span>
+                    </h2>
+                    <div class="flex gap-1.5">
+                        <button id="btn-sample" type="button" class="text-xs font-medium px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">
+                            샘플 넣기
+                        </button>
+                        <button id="btn-clear" type="button" class="text-xs font-medium px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition">
+                            전체 삭제
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="name-input" class="block text-xs font-medium text-slate-500 mb-1.5">
+                        이름을 줄바꿈(Enter) 또는 쉼표(,)로 구분하여 입력하세요.
+                    </label>
+                    <textarea id="name-input" rows="7" 
+                        class="w-full rounded-xl border border-slate-300 p-3.5 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition resize-none leading-relaxed"
+                        placeholder="예시:&#10;김민준&#10;이서연&#10;박도윤&#10;최지우"></textarea>
+                </div>
+
+                <!-- 옵션 설정 -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/60 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-sm font-semibold text-slate-700 block">당첨자 자동 제외</span>
+                            <span class="text-xs text-slate-500">한 번 뽑힌 학생은 다음 추첨에서 제외합니다</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="opt-remove-winner" class="sr-only peer" checked>
+                            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-200/80">
+                        <div>
+                            <span class="text-sm font-semibold text-slate-700 block">효과음 켜기</span>
+                            <span class="text-xs text-slate-500">원판 회전 및 당첨 시 사운드 재생</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="opt-sound" class="sr-only peer" checked>
+                            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 유틸리티 버튼 (섞기 / 복원) -->
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="btn-shuffle" type="button" class="flex items-center justify-center gap-1.5 py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-sm rounded-xl shadow-sm transition active:scale-95">
+                        <span>🔀 순서 섞기</span>
+                    </button>
+                    <button id="btn-restore" type="button" disabled class="flex items-center justify-center gap-1.5 py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold text-sm rounded-xl shadow-sm transition active:scale-95">
+                        <span>↩️ 제외 명단 복원</span>
+                    </button>
+                </div>
+
+                <!-- 당첨 기록 영역 -->
+                <div class="pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">🏆 뽑힌 순서 기록</span>
+                        <button id="btn-reset-history" type="button" class="text-xs text-slate-400 hover:text-slate-600 underline">기록 초기화</button>
+                    </div>
+                    <div id="history-list" class="flex flex-wrap gap-1.5 min-h-[36px] max-h-28 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200/50 text-xs">
+                        <span class="text-slate-400 italic my-auto px-1">아직 추첨 기록이 없습니다.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 우측 패널: 회전 원판 및 컨트롤 (7 cols) -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-xl border border-slate-100 p-6 sm:p-8 flex flex-col items-center justify-center">
+                
+                <!-- 원판 래퍼 -->
+                <div class="wheel-container my-2">
+                    <!-- 상단 당첨 지시 화살표 (12시 방향) -->
+                    <div id="pointer" class="pointer-pin absolute -top-5 left-1/2 -translate-x-1/2 z-20 w-10 h-12 flex justify-center">
+                        <svg viewBox="0 0 40 48" class="w-full h-full">
+                            <path d="M20 46 L4 12 C2 6 8 2 20 2 C32 2 38 6 36 12 Z" fill="#ef4444" stroke="#ffffff" stroke-width="3"/>
+                            <circle cx="20" cy="13" r="4" fill="#ffffff"/>
+                        </svg>
+                    </div>
+
+                    <!-- 회전 원판 캔버스 -->
+                    <canvas id="wheel-canvas"></canvas>
+
+                    <!-- 중앙 스핀 버튼 -->
+                    <button id="btn-spin-center" type="button" 
+                        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-slate-900 hover:bg-indigo-600 active:scale-95 text-white font-black text-base sm:text-lg tracking-wider shadow-2xl border-4 border-white transition-all duration-200 flex items-center justify-center cursor-pointer select-none">
+                        SPIN!
+                    </button>
+                </div>
+
+                <!-- 하단 메인 실행 버튼 -->
+                <div class="w-full max-w-md mt-8">
+                    <button id="btn-spin-main" type="button" 
+                        class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-lg shadow-lg shadow-indigo-200 hover:shadow-indigo-300 transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer">
+                        <span>🎡 원판 돌리기</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 당첨 결과 모달 (alert() 대체) -->
+    <div id="winner-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 transition-opacity">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-8 text-center transform transition-all scale-95 opacity-0" id="winner-modal-card">
+            <div class="w-16 h-16 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl shadow-inner">
+                🎉
+            </div>
+            <p class="text-sm font-bold text-indigo-600 uppercase tracking-widest mb-1">축하합니다! 당첨자</p>
+            <h3 id="winner-name-display" class="text-3xl sm:text-4xl font-black text-slate-900 my-3 break-keep">
+                홍길동
+            </h3>
+            <p id="winner-subtext" class="text-xs text-slate-500 mb-6">
+                명단에서 자동으로 제외되었습니다.
+            </p>
+            <div class="flex gap-3">
+                <button id="btn-modal-close" type="button" class="flex-1 py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition cursor-pointer">
+                    확인
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 커스텀 알림 토스트 메시지 (alert() 대체) -->
+    <div id="toast-box" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white text-sm font-medium px-5 py-3 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300">
+        메시지 내용
+    </div>
+
+    <script>
+        /**
+         * 학생 제비뽑기 회전 원판 (룰렛) 애플리케이션
+         * - HTML5 Canvas를 활용한 고해상도(Retina) 원판 렌더링
+         * - 감속 물리(Cubic Ease-Out) 기반 자연스러운 회전 애니메이션
+         * - Tone.js를 이용한 핀 틱(Tick) 사운드 및 당첨 팡파레 효과음
+         */
+
+        // --- 1. 상태 관리 변수 ---
+        let students = [];          // 현재 원판에 표시될 학생 배열
+        let removedStudents = [];   // 당첨되어 제외된 학생 배열
+        let winnerHistory = [];     // 당첨 기록 배열
+
+        let currentAngle = 0;       // 현재 원판의 회전 각도 (Radian)
+        let isSpinning = false;     // 회전 중 여부
+        let lastTickIndex = -1;     // 효과음 트리거용 이전 섹터 인덱스
+
+        // 조화롭고 시인성이 높은 원판 색상 팔레트
+        const PALETTE = [
+            '#4F46E5', // Indigo 600
+            '#0EA5E9', // Sky 500
+            '#10B981', // Emerald 500
+            '#F59E0B', // Amber 500
+            '#F43F5E', // Rose 500
+            '#8B5CF6', // Violet 500
+            '#EC4899', // Pink 500
+            '#14B8A6', // Teal 500
+            '#F97316', // Orange 500
+            '#6366F1'  // Indigo 500
+        ];
+
+        // --- 2. DOM 요소 참조 ---
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+        const nameInput = document.getElementById('name-input');
+        const countBadge = document.getElementById('student-count-badge');
+        const optRemoveWinner = document.getElementById('opt-remove-winner');
+        const optSound = document.getElementById('opt-sound');
+        const pointerEl = document.getElementById('pointer');
+        const historyListEl = document.getElementById('history-list');
+        const btnRestore = document.getElementById('btn-restore');
+
+        // 모달 및 토스트 요소
+        const winnerModal = document.getElementById('winner-modal');
+        const winnerModalCard = document.getElementById('winner-modal-card');
+        const winnerNameDisplay = document.getElementById('winner-name-display');
+        const winnerSubtext = document.getElementById('winner-subtext');
+        const toastBox = document.getElementById('toast-box');
+
+        // --- 3. 사운드 엔진 (Tone.js) ---
+        let tickSynth = null;
+        let fanfareSynth = null;
+
+        function initAudio() {
+            if (!tickSynth && typeof Tone !== 'undefined') {
+                tickSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.01,
+                    octaves: 2,
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.01 }
+                }).toDestination();
+                tickSynth.volume.value = -12;
+
+                fanfareSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.02, decay: 0.2, sustain: 0.2, release: 0.6 }
+                }).toDestination();
+                fanfareSynth.volume.value = -6;
+            }
+        }
+
+        function playTickSound() {
+            if (!optSound.checked || !tickSynth) return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                tickSynth.triggerAttackRelease('C5', '32n');
+            } catch (e) { /* 오디오 컨텍스트 예외 무시 */ }
+        }
+
+        function playWinSound() {
+            if (!optSound.checked || !fanfareSynth) return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                const now = Tone.now();
+                fanfareSynth.triggerAttackRelease('C5', '16n', now);
+                fanfareSynth.triggerAttackRelease('E5', '16n', now + 0.1);
+                fanfareSynth.triggerAttackRelease('G5', '16n', now + 0.2);
+                fanfareSynth.triggerAttackRelease('C6', '4n', now + 0.3);
+            } catch (e) { /* 오디오 컨텍스트 예외 무시 */ }
+        }
+
+        // --- 4. 유틸리티 알림 함수 ---
+        let toastTimeout;
+        function showToast(msg) {
+            toastBox.textContent = msg;
+            toastBox.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBox.classList.add('opacity-0');
+            }, 2500);
+        }
+
+        // --- 5. 학생 데이터 파싱 및 UI 동기화 ---
+        function parseNamesFromTextarea() {
+            const rawText = nameInput.value;
+            // 줄바꿈 또는 쉼표로 분리, 앞뒤 공백 제거, 빈 문자열 필터링
+            students = rawText
+                .split(/[\n,]+/)
+                .map(name => name.trim())
+                .filter(name => name.length > 0);
+            
+            updateUIState();
+            drawWheel();
+        }
+
+        function syncTextareaFromStudents() {
+            nameInput.value = students.join('\n');
+            updateUIState();
+            drawWheel();
+        }
+
+        function updateUIState() {
+            countBadge.textContent = `${students.length}명`;
+            btnRestore.disabled = removedStudents.length === 0;
+            btnRestore.innerHTML = removedStudents.length > 0 
+                ? `<span>↩️ 제외 명단 복원 (${removedStudents.length})</span>` 
+                : `<span>↩️ 제외 명단 복원</span>`;
+        }
+
+        // --- 6. 고해상도 캔버스 설정 및 원판 그리기 ---
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const size = container.clientWidth;
+            const dpr = window.devicePixelRatio || 1;
+            
+            canvas.width = size * dpr;
+            canvas.height = size * dpr;
+            ctx.scale(dpr, dpr);
+            drawWheel();
+        }
+
+        function drawWheel() {
+            const container = canvas.parentElement;
+            const size = container.clientWidth;
+            const center = size / 2;
+            const radius = center - 8; // 테두리 여백
+
+            ctx.clearRect(0, 0, size, size);
+
+            // 외곽 장식 링
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(center, center, radius + 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+            ctx.restore();
+
+            // 학생이 없을 때 빈 원판 안내
+            if (students.length === 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(center, center, radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fill();
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('좌측에 학생 이름을 입력해주세요', center, center - 50);
+                ctx.restore();
+                return;
+            }
+
+            const total = students.length;
+            const arcAngle = (Math.PI * 2) / total;
+
+            // 학생 수에 따른 폰트 크기 동적 조절
+            let fontSize = 18;
+            if (total > 35) fontSize = 10;
+            else if (total > 25) fontSize = 12;
+            else if (total > 16) fontSize = 14;
+            else if (total > 10) fontSize = 16;
+
+            for (let i = 0; i < total; i++) {
+                const startAngle = currentAngle + i * arcAngle;
+                const endAngle = startAngle + arcAngle;
+
+                // 부채꼴 조각 그리기
+                ctx.beginPath();
+                ctx.moveTo(center, center);
+                ctx.arc(center, center, radius, startAngle, endAngle);
+                ctx.closePath();
+
+                // 색상 지정 (마지막 조각이 첫 번째 조각과 색이 겹치지 않도록 처리)
+                let colorIndex = i % PALETTE.length;
+                if (i === total - 1 && total > 1 && colorIndex === 0) {
+                    colorIndex = 1;
+                }
+                ctx.fillStyle = PALETTE[colorIndex];
+                ctx.fill();
+
+                // 조각 구분선
+                ctx.lineWidth = total > 30 ? 1 : 2;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.stroke();
+
+                // 학생 이름 텍스트 렌더링
+                ctx.save();
+                ctx.translate(center, center);
+                ctx.rotate(startAngle + arcAngle / 2);
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `700 ${fontSize}px "Noto Sans KR", sans-serif`;
+                
+                // 텍스트 그림자 (가독성 향상)
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                ctx.shadowBlur = 3;
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 1;
+
+                // 이름이 너무 길 경우 말줄임 처리
+                let displayName = students[i];
+                if (displayName.length > 8) {
+                    displayName = displayName.substring(0, 7) + '…';
+                }
+                ctx.fillText(displayName, radius - 22, 0);
+                ctx.restore();
+            }
+        }
+
+        // --- 7. 회전 애니메이션 및 당첨자 계산 로직 ---
+        function spinWheel() {
+            if (isSpinning) return;
+            if (students.length === 0) {
+                showToast('먼저 원판에 넣을 학생 이름을 입력해주세요!');
+                nameInput.focus();
+                return;
+            }
+            if (students.length === 1) {
+                showToast('최소 2명 이상의 학생이 있어야 제비뽑기를 할 수 있습니다.');
+                return;
+            }
+
+            initAudio();
+            isSpinning = true;
+
+            // 최소 5바퀴 ~ 최대 9바퀴 + 무작위 추가 각도
+            const extraSpins = (5 + Math.random() * 4) * Math.PI * 2;
+            const randomOffset = Math.random() * Math.PI * 2;
+            const totalRotation = extraSpins + randomOffset;
+
+            const startAngle = currentAngle;
+            const targetAngle = startAngle + totalRotation;
+            const duration = 4500; // 4.5초 회전
+            const startTime = performance.now();
+
+            const arcAngle = (Math.PI * 2) / students.length;
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+
+                // Cubic Ease-Out 감속 곡선: 처음엔 빠르게, 끝에는 부드럽게 정지
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                currentAngle = startAngle + totalRotation * easeOut;
+
+                // 12시 방향(3 * PI / 2) 기준 현재 핀이 가리키는 인덱스 계산
+                const pointerAngle = (Math.PI * 1.5 - (currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                const currentIndex = Math.floor(pointerAngle / arcAngle) % students.length;
+
+                // 경계선을 지날 때마다 핀 애니메이션 및 틱 사운드 재생
+                if (currentIndex !== lastTickIndex) {
+                    playTickSound();
+                    triggerPointerTick();
+                    lastTickIndex = currentIndex;
+                }
+
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    currentAngle = targetAngle % (Math.PI * 2);
+                    handleWin(currentIndex);
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function triggerPointerTick() {
+            pointerEl.classList.add('pointer-tick');
+            setTimeout(() => {
+                pointerEl.classList.remove('pointer-tick');
+            }, 60);
+        }
+
+        // --- 8. 당첨 처리 및 모달 표시 ---
+        function handleWin(winnerIndex) {
+            const winnerName = students[winnerIndex];
+            playWinSound();
+            launchConfetti();
+
+            // 당첨 기록 추가
+            winnerHistory.push(winnerName);
+            renderHistory();
+
+            // 당첨자 자동 제외 옵션 확인
+            if (optRemoveWinner.checked) {
+                students.splice(winnerIndex, 1);
+                removedStudents.push(winnerName);
+                syncTextareaFromStudents();
+                winnerSubtext.textContent = '명단에서 자동으로 제외되었습니다.';
+            } else {
+                winnerSubtext.textContent = '명단에 그대로 유지됩니다.';
+            }
+
+            // 모달 열기
+            winnerNameDisplay.textContent = winnerName;
+            winnerModal.classList.remove('hidden');
+            winnerModal.classList.add('flex');
+            setTimeout(() => {
+                winnerModalCard.classList.remove('scale-95', 'opacity-0');
+                winnerModalCard.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeWinnerModal() {
+            winnerModalCard.classList.remove('scale-100', 'opacity-100');
+            winnerModalCard.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                winnerModal.classList.add('hidden');
+                winnerModal.classList.remove('flex');
+            }, 200);
+        }
+
+        function renderHistory() {
+            if (winnerHistory.length === 0) {
+                historyListEl.innerHTML = '<span class="text-slate-400 italic my-auto px-1">아직 추첨 기록이 없습니다.</span>';
+                return;
+            }
+            historyListEl.innerHTML = winnerHistory.map((name, idx) => `
+                <span class="inline-flex items-center gap-1 bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-semibold text-slate-700 shadow-xs">
+                    <span class="text-indigo-600 font-bold">${idx + 1}.</span> ${name}
+                </span>
+            `).join('');
+            historyListEl.scrollTop = historyListEl.scrollHeight;
+        }
+
+        // --- 9. 폭죽(Confetti) 파티클 애니메이션 ---
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const confettiCtx = confettiCanvas.getContext('2d');
+        let particles = [];
+
+        function launchConfetti() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+            particles = [];
+
+            for (let i = 0; i < 120; i++) {
+                particles.push({
+                    x: confettiCanvas.width / 2,
+                    y: confettiCanvas.height / 2 - 40,
+                    vx: (Math.random() - 0.5) * 18,
+                    vy: (Math.random() - 0.7) * 18 - 4,
+                    size: Math.random() * 8 + 4,
+                    color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+                    rotation: Math.random() * 360,
+                    vRot: (Math.random() - 0.5) * 12,
+                    alpha: 1
+                });
+            }
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            if (particles.length === 0) return;
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.45; // 중력
+                p.vx *= 0.98; // 공기 저항
+                p.rotation += p.vRot;
+                p.alpha -= 0.012;
+
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                confettiCtx.save();
+                confettiCtx.globalAlpha = p.alpha;
+                confettiCtx.translate(p.x, p.y);
+                confettiCtx.rotate((p.rotation * Math.PI) / 180);
+                confettiCtx.fillStyle = p.color;
+                confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                confettiCtx.restore();
+            }
+
+            if (particles.length > 0) {
+                requestAnimationFrame(animateConfetti);
+            } else {
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            }
+        }
+
+        // --- 10. 이벤트 리스너 등록 ---
+        nameInput.addEventListener('input', () => {
+            if (!isSpinning) parseNamesFromTextarea();
+        });
+
+        document.getElementById('btn-spin-center').addEventListener('click', spinWheel);
+        document.getElementById('btn-spin-main').addEventListener('click', spinWheel);
+
+        // 샘플 데이터 채우기
+        document.getElementById('btn-sample').addEventListener('click', () => {
+            if (isSpinning) return;
+            const sampleNames = [
+                '김민준', '이서연', '박도윤', '최지우', '정하준',
+                '강서윤', '조은우', '윤하은', '장시우', '임지민'
+            ];
+            nameInput.value = sampleNames.join('\n');
+            removedStudents = [];
+            parseNamesFromTextarea();
+            showToast('샘플 학생 10명이 입력되었습니다.');
+        });
+
+        // 전체 삭제
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            if (isSpinning) return;
+            nameInput.value = '';
+            removedStudents = [];
+            parseNamesFromTextarea();
+            showToast('명단이 초기화되었습니다.');
+        });
+
+        // 순서 섞기 (Fisher-Yates 셔플)
+        document.getElementById('btn-shuffle').addEventListener('click', () => {
+            if (isSpinning || students.length < 2) return;
+            for (let i = students.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [students[i], students[j]] = [students[j], students[i]];
+            }
+            syncTextareaFromStudents();
+            showToast('학생 순서를 무작위로 섞었습니다.');
+        });
+
+        // 제외된 학생 복원
+        document.getElementById('btn-restore').addEventListener('click', () => {
+            if (isSpinning || removedStudents.length === 0) return;
+            students = [...students, ...removedStudents];
+            removedStudents = [];
+            syncTextareaFromStudents();
+            showToast('제외되었던 학생들을 모두 복원했습니다.');
+        });
+
+        // 기록 초기화
+        document.getElementById('btn-reset-history').addEventListener('click', () => {
+            winnerHistory = [];
+            renderHistory();
+            showToast('당첨 기록이 초기화되었습니다.');
+        });
+
+        // 모달 닫기
+        document.getElementById('btn-modal-close').addEventListener('click', closeWinnerModal);
+        winnerModal.addEventListener('click', (e) => {
+            if (e.target === winnerModal) closeWinnerModal();
+        });
+
+        // 창 크기 변경 대응
+        window.addEventListener('resize', resizeCanvas);
+
+        // 초기 실행: 기본 샘플 데이터 로드 및 캔버스 초기화
+        window.onload = () => {
+            const initialSamples = ['김민준', '이서연', '박도윤', '최지우', '정하준', '강서윤'];
+            nameInput.value = initialSamples.join('\n');
+            parseNamesFromTextarea();
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
