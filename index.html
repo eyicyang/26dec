@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>학생 제비뽑기 회전 원판</title>
+    <title>생도 제비뽑기 회전 원판</title>
     <!-- Tailwind CSS 로드 -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Tone.js 로드 (효과음 생성용) -->
@@ -68,10 +68,10 @@
                 Classroom Random Picker
             </div>
             <h1 class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-                🎯 학생 제비뽑기 회전 원판
+                🎯 생도 제비뽑기 회전 원판
             </h1>
             <p class="mt-2 text-sm sm:text-base text-slate-600">
-                학생 명단을 입력하고 원판을 돌려 발표자나 당첨자를 공정하게 뽑아보세요!
+                생도 명단을 입력하고 원판을 돌려 발표자나 당첨자를 공정하게 뽑아보세요!
             </p>
         </header>
 
@@ -82,7 +82,7 @@
             <div class="lg:col-span-5 bg-white rounded-2xl shadow-xl border border-slate-100 p-6 flex flex-col gap-5">
                 <div class="flex items-center justify-between">
                     <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <span>📋 학생 명단 입력</span>
+                        <span>📋 생도 명단 입력</span>
                         <span id="student-count-badge" class="bg-indigo-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">0명</span>
                     </h2>
                     <div class="flex gap-1.5">
@@ -109,7 +109,7 @@
                     <div class="flex items-center justify-between">
                         <div>
                             <span class="text-sm font-semibold text-slate-700 block">당첨자 자동 제외</span>
-                            <span class="text-xs text-slate-500">한 번 뽑힌 학생은 다음 추첨에서 제외합니다</span>
+                            <span class="text-xs text-slate-500">한 번 뽑힌 생도은 다음 추첨에서 제외합니다</span>
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" id="opt-remove-winner" class="sr-only peer" checked>
@@ -213,15 +213,15 @@
 
     <script>
         /**
-         * 학생 제비뽑기 회전 원판 (룰렛) 애플리케이션
+         * 생도 제비뽑기 회전 원판 (룰렛) 애플리케이션
          * - HTML5 Canvas를 활용한 고해상도(Retina) 원판 렌더링
          * - 감속 물리(Cubic Ease-Out) 기반 자연스러운 회전 애니메이션
          * - Tone.js를 이용한 핀 틱(Tick) 사운드 및 당첨 팡파레 효과음
          */
 
         // --- 1. 상태 관리 변수 ---
-        let students = [];          // 현재 원판에 표시될 학생 배열
-        let removedStudents = [];   // 당첨되어 제외된 학생 배열
+        let students = [];          // 현재 원판에 표시될 생도 배열
+        let removedStudents = [];   // 당첨되어 제외된 생도 배열
         let winnerHistory = [];     // 당첨 기록 배열
 
         let currentAngle = 0;       // 현재 원판의 회전 각도 (Radian)
@@ -313,7 +313,7 @@
             }, 2500);
         }
 
-        // --- 5. 학생 데이터 파싱 및 UI 동기화 ---
+        // --- 5. 생도 데이터 파싱 및 UI 동기화 ---
         function parseNamesFromTextarea() {
             const rawText = nameInput.value;
             // 줄바꿈 또는 쉼표로 분리, 앞뒤 공백 제거, 빈 문자열 필터링
@@ -368,7 +368,7 @@
             ctx.fill();
             ctx.restore();
 
-            // 학생이 없을 때 빈 원판 안내
+            // 생도이 없을 때 빈 원판 안내
             if (students.length === 0) {
                 ctx.save();
                 ctx.beginPath();
@@ -379,7 +379,7 @@
                 ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText('좌측에 학생 이름을 입력해주세요', center, center - 50);
+                ctx.fillText('좌측에 생도 이름을 입력해주세요', center, center - 50);
                 ctx.restore();
                 return;
             }
@@ -387,7 +387,7 @@
             const total = students.length;
             const arcAngle = (Math.PI * 2) / total;
 
-            // 학생 수에 따른 폰트 크기 동적 조절
+            // 생도 수에 따른 폰트 크기 동적 조절
             let fontSize = 18;
             if (total > 35) fontSize = 10;
             else if (total > 25) fontSize = 12;
@@ -417,7 +417,7 @@
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
                 ctx.stroke();
 
-                // 학생 이름 텍스트 렌더링
+                // 생도 이름 텍스트 렌더링
                 ctx.save();
                 ctx.translate(center, center);
                 ctx.rotate(startAngle + arcAngle / 2);
@@ -446,12 +446,12 @@
         function spinWheel() {
             if (isSpinning) return;
             if (students.length === 0) {
-                showToast('먼저 원판에 넣을 학생 이름을 입력해주세요!');
+                showToast('먼저 원판에 넣을 생도 이름을 입력해주세요!');
                 nameInput.focus();
                 return;
             }
             if (students.length === 1) {
-                showToast('최소 2명 이상의 학생이 있어야 제비뽑기를 할 수 있습니다.');
+                showToast('최소 2명 이상의 생도이 있어야 제비뽑기를 할 수 있습니다.');
                 return;
             }
 
@@ -640,7 +640,7 @@
             nameInput.value = sampleNames.join('\n');
             removedStudents = [];
             parseNamesFromTextarea();
-            showToast('샘플 학생 10명이 입력되었습니다.');
+            showToast('샘플 생도 10명이 입력되었습니다.');
         });
 
         // 전체 삭제
@@ -660,16 +660,16 @@
                 [students[i], students[j]] = [students[j], students[i]];
             }
             syncTextareaFromStudents();
-            showToast('학생 순서를 무작위로 섞었습니다.');
+            showToast('생도 순서를 무작위로 섞었습니다.');
         });
 
-        // 제외된 학생 복원
+        // 제외된 생도 복원
         document.getElementById('btn-restore').addEventListener('click', () => {
             if (isSpinning || removedStudents.length === 0) return;
             students = [...students, ...removedStudents];
             removedStudents = [];
             syncTextareaFromStudents();
-            showToast('제외되었던 학생들을 모두 복원했습니다.');
+            showToast('제외되었던 생도들을 모두 복원했습니다.');
         });
 
         // 기록 초기화
